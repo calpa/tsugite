@@ -285,3 +285,5 @@ Upgrade all writers together. Claim and release serialize their shell operations
 Before upgrading, stop writers and release all prefixed locks with the old client. Upgrade all clients together. Claim, owner and release now strip one optional workspace/ prefix. Repeated prefixes are ambiguous and rejected.
 
 Put and mirror replace metadata with a pending marker before changing bytes. Readers must reject pending records, verify digests and retry after a complete upload. Serialize writers. Retry interrupted uploads in full. Written counts distinct destinations.
+
+Allow-list changes require exec access. Upgrade writers together. Retry conflicting edits after rereading the list. After a crash, an operator must verify inactivity before releasing the internal memory/shared/agents.json claim through the library.

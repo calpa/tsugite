@@ -46,7 +46,7 @@ export async function executeAgentsCommand(command: AgentsCommand, deps: RunDeps
       const file: AgentsFile = { ...body, updatedAt: at, by: command.agent, machine: command.machine };
       const text = formatAgentsFile(agentsFileSchema.parse(file));
       refuseSecrets(text, "the allow-list");
-      await deps.objects.put(AGENTS_FILE_KEY, text);
+      await storeList(deps, command.agent, null, text);
       return json({ type: command.type, key: AGENTS_FILE_KEY, agents: file.agents });
     }
     case "agents-add": {
@@ -62,8 +62,24 @@ export async function executeAgentsCommand(command: AgentsCommand, deps: RunDeps
       };
       const text = formatAgentsFile(agentsFileSchema.parse(next));
       refuseSecrets(text, "the allow-list");
-      await deps.objects.put(AGENTS_FILE_KEY, text);
+      await storeList(deps, command.agent, file, text);
       return json({ type: command.type, key: AGENTS_FILE_KEY, agents: next.agents });
     }
+  }
+}
+
+async function storeList(deps: RunDeps, agent: string, previous: AgentsFile | null, text: string): Promise<void> {
+  const lock = AGENTS_FILE_KEY;
+  const claim = await deps.fleet.claimArtifact(lock, agent);
+  if (!claim.acquired) throw new CliError("Allow-list update in progress. Retry after it finishes.");
+  try {
+    const current = await readAgentsFile(deps.objects);
+    const unchanged = previous === null
+      ? current.state === "absent"
+      : current.state === "ok" && formatAgentsFile(current.file) === formatAgentsFile(previous);
+    if (!unchanged) throw new CliError("Allow-list changed. Read it again and retry.");
+    await deps.objects.put(AGENTS_FILE_KEY, text);
+  } finally {
+    if (!(await deps.fleet.releaseArtifact(lock, agent))) throw new CliError("Check allow-list update lock before retrying");
   }
 }
