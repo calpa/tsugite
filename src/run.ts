@@ -315,6 +315,14 @@ async function executeWorkspaceCommand(command: WorkspaceCommand, deps: RunDeps,
 
 export async function execute(command: Command, deps: RunDeps): Promise<RunResult> {
   const at = (deps.now?.() ?? new Date()).toISOString();
+  if ("agent" in command) refuseSecrets(command.agent, "agent id");
+  if ("key" in command && "agent" in command) refuseSecrets(command.key, "destination key");
+  if (command.type === "handoff") refuseSecrets(command.topic, "handoff topic");
+  if (command.type === "mirror") refuseSecrets(command.prefix, "mirror prefix");
+  if (command.type === "claim") {
+    refuseSecrets(command.machine, "claim machine");
+    refuseSecrets(command.source, "claim source");
+  }
   const needsList = "agent" in command && command.type !== "agents-init" && command.type !== "agents-add";
   if (needsList) await requireListed(command, deps.objects);
   switch (command.type) {
