@@ -42,6 +42,14 @@ mkdir "$guard" 2>/dev/null || { echo BUSY; exit 1; }
 trap 'rmdir "$guard"' EXIT
 ${command}`;
 }
+
+
+const cursorSchema = z.object({
+  writtenAt: z.iso.datetime({ precision: 3 }),
+  keys: z.array(z.string().min(1)),
+});
+export type HandoffCursor = z.infer<typeof cursorSchema>;
+
 const HANDOFFS_PREFIX = "memory/handoffs/";
 const AGENTS_PREFIX = "agents/";
 const DISK_ROOT = "/mnt/archil/disk";
@@ -167,6 +175,23 @@ export class FleetWorkspace {
     }
     return sortAndFilterHandoffs(out, options.since);
   }
+
+  /** Persist the returned cursor only after processing the entire batch. */
+  async pollHandoffs(cursor?: HandoffCursor): Promise<{ notes: HandoffNote[]; cursor?: HandoffCursor }> {
+    const previous = cursor === undefined ? undefined : cursorSchema.parse(cursor);
+    const since = previous ? new Date(Date.parse(previous.writtenAt) - 1).toISOString() : undefined;
+    const seen = new Set(previous?.keys);
+    const batch = await this.listHandoffs(since);
+    const notes = batch.filter((note) => note.writtenAt !== previous?.writtenAt || !seen.has(note.key));
+    const writtenAt = batch[0]?.writtenAt;
+    if (!writtenAt) return previous ? { notes, cursor: previous } : { notes };
+    if (writtenAt !== previous?.writtenAt) seen.clear();
+    for (const note of batch) {
+      if (note.writtenAt === writtenAt) seen.add(note.key);
+    }
+    return { notes, cursor: { writtenAt, keys: [...seen] } };
+  }
+
   /**
    * Agent heartbeat: overwrites `agents/<id>/status.json`.
    * This is the only non-append-only write — a status only cares about its latest value.
