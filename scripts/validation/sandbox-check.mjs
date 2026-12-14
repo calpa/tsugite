@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
 import { Archil } from "disk";
 import { ARCHIL_API_KEY, ARCHIL_DISK_ID, ARCHIL_REGION } from "./config.mjs";
 
+const runId = randomUUID();
 const client = new Archil({ apiKey: ARCHIL_API_KEY, region: ARCHIL_REGION });
 const startedAt = Date.now();
 const log = (...args) => console.log(`[+${((Date.now() - startedAt) / 1000).toFixed(0)}s]`, ...args);
@@ -24,19 +26,19 @@ const sandbox = await client.sandboxes.create({
 });
 log("created", sandbox.id, "status:", sandbox.status);
 
-const writeResult = await sandbox.exec("echo 'sandbox-write-test' > /mnt/archil/workspace/sandbox-proof.txt && cat /mnt/archil/workspace/sandbox-proof.txt");
+const writeResult = await sandbox.exec(`echo 'sandbox-write-test' > /mnt/archil/workspace/validation-${runId}-sandbox-proof.txt && cat /mnt/archil/workspace/validation-${runId}-sandbox-proof.txt`);
 log("write+read in sandbox:", writeResult.stdout.trim(), "exit", writeResult.exitCode);
 
 await sandbox.stop();
 log("stopped, status:", (await client.sandboxes.get(sandbox.id)).status ?? "n/a");
 
 const disk = await client.disks.get(ARCHIL_DISK_ID);
-const proof = new TextDecoder().decode(await disk.getObject("workspace/sandbox-proof.txt"));
+const proof = new TextDecoder().decode(await disk.getObject(`workspace/validation-${runId}-sandbox-proof.txt`));
 log("persistence proof via object API:", JSON.stringify(proof.trim()));
 
 await sandbox.start();
 log("restarted");
-const readResult = await sandbox.exec("cat /mnt/archil/workspace/sandbox-proof.txt");
+const readResult = await sandbox.exec(`cat /mnt/archil/workspace/validation-${runId}-sandbox-proof.txt`);
 log("re-read after restart:", readResult.stdout.trim());
 
 await sandbox.stop();
@@ -44,10 +46,10 @@ await sandbox.stop();
 // Its root filesystem goes. The mounted disk is expected to stay, and the
 // proof file on it is read back here to make that a measurement.
 await sandbox.delete();
-const afterDelete = new TextDecoder().decode(await disk.getObject("workspace/sandbox-proof.txt"));
+const afterDelete = new TextDecoder().decode(await disk.getObject(`workspace/validation-${runId}-sandbox-proof.txt`));
 if (afterDelete !== proof) {
   throw new Error("the proof file on the mounted disk changed after the sandbox was deleted");
 }
 log("mounted disk still readable after the sandbox is deleted:", JSON.stringify(afterDelete.trim()));
-await disk.deleteObject("workspace/sandbox-proof.txt");
+await disk.deleteObject(`workspace/validation-${runId}-sandbox-proof.txt`);
 log("deleted + cleaned. total elapsed:", ((Date.now() - startedAt) / 1000).toFixed(0) + "s");
