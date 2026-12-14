@@ -132,3 +132,12 @@ describe("with an allow-list", () => {
     });
   });
 });
+
+it("refuses duplicate bootstrap entries and additions beyond capacity before storing", async () => {
+  const duplicate = makeHarness({ agents: null, localBody: body(["agent-a", "agent-a"]) });
+  const full = makeHarness({ agents: ["agent-a", ...Array.from({ length: 49 }, (_, i) => `worker-${i}`)] });
+  await expect(runJson(INIT, duplicate)).rejects.toThrow(/repeat/);
+  await expect(runJson(ADD, full)).rejects.toThrow(/50/);
+  expect(duplicate.writes).toEqual([]);
+  expect(full.writes).toEqual([]);
+});
