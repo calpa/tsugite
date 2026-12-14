@@ -56,9 +56,13 @@ describe("agentStatusSchema", () => {
     const s = { agent: "agent-a", machine: "machine-a", doing: "testing", at: new Date().toISOString() };
     expect(agentStatusSchema.parse(s).agent).toBe("agent-a");
   });
-  it("rejects non-ISO timestamps and over-long doing strings", () => {
-    const s = { agent: "agent-a", machine: "machine-a", doing: "x".repeat(201), at: "not-a-date" };
-    expect(agentStatusSchema.safeParse(s).success).toBe(false);
+  const valid = { agent: "agent-a", machine: "machine-a", doing: "testing", at: "2026-01-01T00:00:00Z" };
+  it("rejects a malformed timestamp on an otherwise valid heartbeat", () => {
+    expect(agentStatusSchema.safeParse({ ...valid, at: "not-a-date" }).success).toBe(false);
+  });
+  it("accepts the status length limit and rejects one character beyond it", () => {
+    expect(agentStatusSchema.safeParse({ ...valid, doing: "x".repeat(200) }).success).toBe(true);
+    expect(agentStatusSchema.safeParse({ ...valid, doing: "x".repeat(201) }).success).toBe(false);
   });
 });
 
