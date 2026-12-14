@@ -73,6 +73,10 @@ export const artifactPathSchema = z
   .refine(
     (value) => !value.startsWith("/") && !value.endsWith("/") && cleanRelativePath(value),
     "artifact path must be a clean workspace-relative file path",
+  )
+  .refine(
+    (value) => value.replaceAll("/", "%2F").length + ".lock.releasing-xxxxxxxx".length <= 255,
+    "encoded artifact lock name exceeds the filesystem component limit",
   );
 
 /**

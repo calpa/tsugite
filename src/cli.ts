@@ -6,7 +6,7 @@
 import { parseArgs } from "node:util";
 import { z } from "zod";
 import { machineSchema, sourceSchema } from "./labels.ts";
-import { agentIdSchema, topicSchema } from "./schemas.ts";
+import { agentIdSchema, artifactPathSchema, topicSchema } from "./schemas.ts";
 
 /** An error meant for the person at the terminal: printed as one line, exit code 1. */
 export class CliError extends Error {}
@@ -78,14 +78,17 @@ export const commandSchema = z.discriminatedUnion("type", [
     source: sourceSchema,
   }),
   z.object({ type: z.literal("get"), key: keySchema, out: pathSchema }),
-  z.object({ type: z.literal("put"), agent: agentIdSchema, machine: machineSchema, key: keySchema, file: pathSchema, source: sourceSchema }),
+  z.object({ type: z.literal("put"), agent: agentIdSchema, machine: machineSchema, key: artifactPathSchema.refine(
+    (key) => artifactPathSchema.safeParse(key + ".provenance.json").success,
+    "key is too long for provenance",
+  ), file: pathSchema, source: sourceSchema }),
   z.object({ type: z.literal("agents-list") }),
   z.object({ type: z.literal("agents-init"), agent: agentIdSchema, machine: machineSchema, file: pathSchema }),
   z.object({ type: z.literal("agents-add"), agent: agentIdSchema, machine: machineSchema, add: agentIdSchema, source: sourceSchema }),
   // A claim records who holds an artifact, since when, from which machine, and where to trace it back to.
-  z.object({ type: z.literal("claim"), agent: agentIdSchema, machine: machineSchema, key: keySchema, source: sourceSchema, force: z.undefined() }),
-  z.object({ type: z.literal("release"), agent: agentIdSchema, key: keySchema, force: z.boolean().optional() }),
-  z.object({ type: z.literal("owner"), key: keySchema, force: z.undefined() }),
+  z.object({ type: z.literal("claim"), agent: agentIdSchema, machine: machineSchema, key: artifactPathSchema, source: sourceSchema, force: z.undefined() }),
+  z.object({ type: z.literal("release"), agent: agentIdSchema, key: artifactPathSchema, force: z.boolean().optional() }),
+  z.object({ type: z.literal("owner"), key: artifactPathSchema, force: z.undefined() }),
 ]);
 export type Command = z.infer<typeof commandSchema>;
 
