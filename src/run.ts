@@ -285,6 +285,12 @@ async function executeWorkspaceCommand(command: WorkspaceCommand, deps: RunDeps,
       const forced = command.force ?? false;
       // Forced: nothing to check when there is no claim to read, or when the claim is the agent's own.
       const judged = forced ? await deps.fleet.artifactOwner(command.key) : null;
+      if (forced && judged === null) {
+        return json({
+          type: command.type, key: command.key, agent: command.agent, released: false, forced,
+          hint: "No readable claim to compare. Inspect the lock before attempting manual recovery.",
+        });
+      }
       const refusal = forced && judged !== null && judged.agent !== command.agent ? await refusalToBreak(judged, command.key, deps, now) : null;
       if (refusal !== null) throw new CliError(refusal);
       // The lock is removed only if it is still the one that was judged; one that changed hands in between is left alone.

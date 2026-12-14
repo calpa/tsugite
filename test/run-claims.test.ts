@@ -181,11 +181,17 @@ describe("release", () => {
     expect(harness.claims.get(KEY)).toEqual(fresh);
   });
 
-  it("--force clears a lock with no readable claim, is content with none, and then the artifact can be claimed", async () => {
-    const harness = makeHarness({ lockOnly: [KEY] });
-    expect(await runJson(forceOn(KEY), harness)).toEqual({ type: "release", key: KEY, agent: "agent-a", released: true, forced: true });
-    expect(await runJson(forceOn(KEY), harness)).toEqual({ type: "release", key: KEY, agent: "agent-a", released: true, forced: true });
-    expect((await runJson(CLAIM, harness)).acquired).toBe(true);
+  it("--force never sends an unconditional release after an empty lookup", async () => {
+    const harness = makeHarness();
+    harness.deps.fleet.artifactOwner = async () => {
+      harness.claims.set(KEY, YOUNG_CLAIM);
+      return null;
+    };
+    for (const state of [harness, makeHarness({ lockOnly: [KEY] }), makeHarness()]) {
+      await expect(runJson(forceOn(KEY), state)).resolves.toMatchObject({ released: false, forced: true });
+      expect(state.calls.some((call) => call.startsWith("release "))).toBe(false);
+    }
+    expect(harness.claims.get(KEY)).toEqual(YOUNG_CLAIM);
   });
 
   it("--force clears another agent's old claim when that agent has no check-in on record", async () => {
