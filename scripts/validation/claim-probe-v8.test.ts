@@ -74,6 +74,9 @@ vi.mock("disk", async () => {
       if (h.failGetKey && key.includes(h.failGetKey)) throw new Error("ECONNRESET on get");
       if (!existsSync(pathOf(key))) throw Object.assign(new Error("NoSuchKey 404"), { code: "NoSuchKey" });
       return new TextEncoder().encode(readFileSync(pathOf(key), "utf8"));
+
+      if (!existsSync(pathOf(key))) throw new Error("NoSuchKey 404");
+      return new Uint8Array(readFileSync(pathOf(key)));
     }
     async listObjects(prefix = "") {
       const keys = listKeys(prefix);
@@ -639,4 +642,17 @@ it("uses the same claim for workspace and relative paths", async () => {
   if ((await f.claimArtifact(alias, "agent-b")).acquired) throw new Error("duplicate claim");
   if ((await f.artifactOwner(alias))?.agent !== "agent-a") throw new Error("alias lookup failed");
   if (!(await f.releaseArtifact(alias, "agent-a"))) throw new Error("alias release failed");
+});
+
+it("requires explicit partial listing for missing or invalid bodies", async () => {
+  const f = new FleetWorkspace(CFG);
+  const key = await f.writeHandoff("agent-a", "t1", "body");
+  h.failGetKey = key;
+  if (!(await outcome(f.listHandoffs())).includes("Incomplete")) throw new Error("hidden read error");
+  h.failGetKey = null;
+  writeFileSync(join(h.root, key), new Uint8Array([0xff]));
+  if (!(await outcome(f.listHandoffs())).includes("Incomplete")) throw new Error("lossy decode");
+  const skipped: string[] = [];
+  const notes = await f.listHandoffs({ onSkip: (name) => skipped.push(name) });
+  if (notes.length || skipped[0] !== key) throw new Error("missing diagnostic");
 });
