@@ -14,9 +14,8 @@
 import { hostname } from "node:os";
 import { FleetWorkspace } from "../src/fleet.ts";
 
-const roleArg = process.argv.find((arg, i) => arg === "--role" && process.argv[i + 1]);
-const role = roleArg ? process.argv[process.argv.indexOf("--role") + 1] : "both";
-if (!["a", "b", "both"].includes(role)) throw new Error("--role must be a, b, or omitted for both");
+import { demoRole } from "./demo-role.ts";
+const role = demoRole(process.argv.slice(2));
 const machine = hostname();
 
 for (const name of ["ARCHIL_API_KEY", "ARCHIL_REGION", "ARCHIL_DISK_ID"]) {
