@@ -3,7 +3,7 @@
  * The allow-list is read from the disk on each write, so a change made on one
  * machine holds on all of them without any setting to repeat.
  */
-import { AGENTS_FILE_KEY, formatAgentsFile, parseAgentsFileBody, readAgentsFile, type AgentsFile } from "./agents.ts";
+import { agentsFileSchema, AGENTS_FILE_KEY, formatAgentsFile, parseAgentsFileBody, readAgentsFile, type AgentsFile } from "./agents.ts";
 import { CliError, type Command } from "./cli.ts";
 import type { ObjectsLike } from "./objects.ts";
 import type { RunDeps, RunResult } from "./run.ts";
@@ -44,7 +44,7 @@ export async function executeAgentsCommand(command: AgentsCommand, deps: RunDeps
         throw new CliError(`the agent creating the allow-list must be on it, and "${command.agent}" is not`);
       }
       const file: AgentsFile = { ...body, updatedAt: at, by: command.agent, machine: command.machine };
-      const text = formatAgentsFile(file);
+      const text = formatAgentsFile(agentsFileSchema.parse(file));
       refuseSecrets(text, "the allow-list");
       await deps.objects.put(AGENTS_FILE_KEY, text);
       return json({ type: command.type, key: AGENTS_FILE_KEY, agents: file.agents });
@@ -60,7 +60,7 @@ export async function executeAgentsCommand(command: AgentsCommand, deps: RunDeps
         machine: command.machine,
         agents: [...file.agents, command.add],
       };
-      const text = formatAgentsFile(next);
+      const text = formatAgentsFile(agentsFileSchema.parse(next));
       refuseSecrets(text, "the allow-list");
       await deps.objects.put(AGENTS_FILE_KEY, text);
       return json({ type: command.type, key: AGENTS_FILE_KEY, agents: next.agents });
