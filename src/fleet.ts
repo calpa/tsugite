@@ -208,7 +208,7 @@ export class FleetWorkspace {
       const raw = new TextDecoder().decode(await disk.getObject(obj.key));
       try {
         const parsed = agentStatusSchema.safeParse(JSON.parse(raw));
-        if (parsed.success) out.push(parsed.data);
+        if (parsed.success && obj.key === `${AGENTS_PREFIX}${parsed.data.agent}/status.json`) out.push(parsed.data);
         else options.onSkip?.(obj.key, "status failed schema validation");
       } catch {
         // Bad JSON: skip this record only
