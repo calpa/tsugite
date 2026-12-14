@@ -32,7 +32,6 @@ import {
   type HandoffNote,
 } from "./schemas.ts";
 import { claimObjectKey, lockNameForPath, sortAndFilterHandoffs } from "./concurrency.ts";
-
 // Serialize cooperating publishers and releasers across the comparison and
 // mutation. Never reclaim a guard on a timer while its holder may still run.
 function guarded(lock: string, command: string): string {
@@ -43,22 +42,18 @@ mkdir "$guard" 2>/dev/null || { echo BUSY; exit 1; }
 trap 'rmdir "$guard"' EXIT
 ${command}`;
 }
-
 const HANDOFFS_PREFIX = "memory/handoffs/";
 const AGENTS_PREFIX = "agents/";
 const DISK_ROOT = "/mnt/archil/disk";
-
 /** Exactly-n-chars random lowercase-alnum suffix. Never shorter, by construction. */
 function randomSuffix(length: number): string {
   const alphabet = "abcdefghijklmnopqrstuvwxyz0123456789";
   return Array.from({ length }, () => alphabet[Math.floor(Math.random() * 36)]).join("");
 }
-
 /** Convert an ISO timestamp into a filename-safe form (colons and dots become hyphens). */
 function stampOf(date: Date): string {
   return date.toISOString().replace(/[:.]/g, "-");
 }
-
 /**
  * Shared-workspace client. One instance corresponds to one disk;
  * the connection is lazily initialized on the first operation.
@@ -78,7 +73,6 @@ export class FleetWorkspace {
   private diskPromise: Promise<Disk> | undefined;
   /** Archil disk id (`dsk-` followed by 16 hex characters). */
   readonly diskId: string;
-
   /**
    * @param config Connection configuration; validated with zod, malformed input throws a ZodError immediately.
    */
@@ -87,7 +81,6 @@ export class FleetWorkspace {
     this.client = new Archil({ apiKey: parsed.apiKey, region: parsed.region });
     this.diskId = parsed.diskId;
   }
-
   /** Lazily acquire the Disk handle. Only successful connections are cached —
    *  a rejected attempt must not permanently poison the instance. */
   private disk(): Promise<Disk> {
@@ -96,7 +89,6 @@ export class FleetWorkspace {
       throw error;
     }));
   }
-
   /**
    * Write a handoff note (append-only).
    *
@@ -115,7 +107,6 @@ export class FleetWorkspace {
     await (await this.disk()).putObject(key, content);
     return key;
   }
-
   /**
    * List handoff notes (newest first).
    *
@@ -181,7 +172,6 @@ export class FleetWorkspace {
     }
     return sortAndFilterHandoffs(out, options.since);
   }
-
   /**
    * Agent heartbeat: overwrites `agents/<id>/status.json`.
    * This is the only non-append-only write — a status only cares about its latest value.
@@ -199,7 +189,6 @@ export class FleetWorkspace {
     });
     await (await this.disk()).putObject(`${AGENTS_PREFIX}${status.agent}/status.json`, JSON.stringify(status, null, 2));
   }
-
   /**
    * Read the heartbeats of every fleet agent. Corrupt status.json files are skipped
    * (same availability principle as listHandoffs).
@@ -228,7 +217,6 @@ export class FleetWorkspace {
     }
     return out;
   }
-
   /**
    * Execute a shell command inside the shared workspace (serverless exec).
    *
@@ -249,7 +237,6 @@ export class FleetWorkspace {
       command: `mkdir -p '${dir}' && cd '${dir}' && { ${safeCommand}\n} < /dev/null`,
     });
   }
-
   /**
    * Claim exclusive ownership of a workspace artifact before writing it.
    *
@@ -275,7 +262,7 @@ export class FleetWorkspace {
     agent: string,
     provenance: { machine?: string; source?: string } = {},
   ): Promise<{ acquired: true; claim: ArtifactClaim } | { acquired: false; owner: ArtifactClaim | null }> {
-    const safePath = artifactPathSchema.parse(path);
+    const safePath = canonicalArtifact(path);
     const safeAgent = agentIdSchema.parse(agent);
     const lockDir = `${DISK_ROOT}/memory/locks/${lockNameForPath(safePath)}`;
     // Machine and source go into the claim document when given; a caller that
@@ -325,13 +312,12 @@ export class FleetWorkspace {
     }
     return { acquired: true, claim };
   }
-
   /**
    * Read the current ownership claim of an artifact, or null when it is
    * absent. Failed reads and invalid records are unsafe for writes and throw.
    */
   async artifactOwner(path: string): Promise<ArtifactClaim | null> {
-    const safePath = artifactPathSchema.parse(path);
+    const safePath = canonicalArtifact(path);
     const disk = await this.disk();
     let bytes: Uint8Array;
     try {
@@ -369,7 +355,7 @@ export class FleetWorkspace {
     agent: string,
     options: { force?: boolean; expected?: { agent: string; acquiredAt: string } } = {},
   ): Promise<boolean> {
-    const safePath = artifactPathSchema.parse(path);
+    const safePath = canonicalArtifact(path);
     const safeAgent = agentIdSchema.parse(agent);
     const lockDir = `${DISK_ROOT}/memory/locks/${lockNameForPath(safePath)}`;
     const expectedAgent = options.expected === undefined ? "" : agentIdSchema.parse(options.expected.agent);
@@ -409,4 +395,10 @@ export class FleetWorkspace {
     }
     return false;
   }
+}
+
+function canonicalArtifact(path: string): string {
+  const relative = path.startsWith("workspace/") ? path.slice("workspace/".length) : path;
+  if (relative.startsWith("workspace/")) throw new Error("Ambiguous nested workspace prefix");
+  return artifactPathSchema.parse(relative);
 }

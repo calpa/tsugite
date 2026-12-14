@@ -279,3 +279,7 @@ Measured validation cost was below $0.01. The important cost constraint is sandb
 ### Lock transition recovery
 
 Upgrade all writers together. Claim and release serialize their shell operations with a guard directory under memory/guards. Busy operations fail and may be retried after checking ownership. A killed shell can strand the guard. Quiesce all writers and verify no transition is running before manually removing an abandoned empty guard. Older clients and direct filesystem edits bypass this protection.
+
+### Claim path migration
+
+Before upgrading, stop writers and release all prefixed locks with the old client. Upgrade all clients together. Claim, owner and release now strip one optional workspace/ prefix. Repeated prefixes are ambiguous and rejected.
