@@ -653,3 +653,16 @@ it("requires explicit partial listing for missing or invalid bodies", async () =
   const notes = await f.listHandoffs({ onSkip: (name) => skipped.push(name) });
   if (notes.length || skipped[0] !== key) throw new Error("missing diagnostic");
 });
+
+it("rejects nonzero exits and missing protocol output", async () => {
+  const f = new FleetWorkspace(CFG);
+  for (const exit of ["exit 3", "exit 0"]) {
+    for (const [find, action] of [
+      ["mkdir -p", () => f.claimArtifact(ARTIFACT, "agent-a")],
+      ["if grep", () => f.releaseArtifact(ARTIFACT, "agent-a")],
+    ] as const) {
+      h.inject = { find, replace: exit + "; " + find };
+      if (!(await outcome(action())).includes("Lock command failed")) throw new Error("silent exec failure");
+    }
+  }
+});
