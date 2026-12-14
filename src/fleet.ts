@@ -114,12 +114,8 @@ export class FleetWorkspace {
    * (see parseHandoffKey), so notes outside the `since`/`agent`/`topic` filters
    * are rejected from the listing alone — their content is never fetched. A
    * filtered listing costs one request per *matching* note, not per object.
-   *
-   * Corrupt or unexpected items are skipped rather than failing the whole
-   * batch — availability of the list matters more than any single note — but
-   * every skip is reported through `onSkip`, so callers can tell "no handoffs"
-   * apart from "everything was skipped" and can spot legacy objects left behind
-   * by a layout change.
+   * Unexpected keys are skipped. Matching bodies must be readable UTF-8.
+   * Provide onSkip to receive partial results and a diagnostic per omission.
    *
    * @param since ISO 8601 timestamp (a timezone offset is allowed); only notes
    *        strictly newer are returned. Validated with zod and compared
@@ -157,10 +153,9 @@ export class FleetWorkspace {
         if (sinceMs !== undefined && !(Date.parse(parsedKey.writtenAt) > sinceMs)) continue;
         let content: string;
         try {
-          content = new TextDecoder().decode(await disk.getObject(obj.key));
+          content = new TextDecoder("utf-8", { fatal: true }).decode(await disk.getObject(obj.key));
         } catch {
-          // A single unreadable object must not fail the whole list — same
-          // availability principle as corrupt notes.
+          if (!options.onSkip) throw new Error("Incomplete handoff listing. A note could not be read as UTF-8.");
           skip(obj.key, "object could not be read");
           continue;
         }
