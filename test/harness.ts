@@ -185,7 +185,7 @@ export async function runRefusal(argv: readonly string[], harness: Harness): Pro
 
 /** The text of what a command wrote to one key. */
 export function writtenText(harness: Harness, key: string): string {
-  const body = harness.writes.find(([written]) => written === key)?.[1];
+  const body = harness.writes.findLast(([written]) => written === key)?.[1];
   if (body === undefined) throw new Error(`nothing was written to ${key}`);
   return typeof body === "string" ? body : new TextDecoder().decode(body);
 }

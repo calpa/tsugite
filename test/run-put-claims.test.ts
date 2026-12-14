@@ -26,11 +26,11 @@ describe("put and claims", () => {
     const own = makeHarness();
     own.claims.set("graph/fleet.rl", { path: "graph/fleet.rl", agent: "agent-a", acquiredAt: HARNESS_AT });
     expect((await runJson(PUT, own)).key).toBe(KEY);
-    expect(own.writes.map(([key]) => key)).toEqual([KEY, `${KEY}.provenance.json`]);
+    expect(own.writes.map(([key]) => key)).toEqual([KEY + ".provenance.json", KEY, `${KEY}.provenance.json`]);
 
     const free = makeHarness();
     await runJson(PUT, free);
-    expect(free.writes).toHaveLength(2);
+    expect(free.writes).toHaveLength(3);
   });
 });
 
