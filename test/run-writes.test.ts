@@ -124,11 +124,12 @@ describe("mirror", () => {
     writeFileSync(path.join(dir, "nested", "b.md"), "see 3f4a5b6c7d8e9f0a1b2c3d4e\n");
   };
 
-  it("writes the files first and the provenance manifest last, and lists long runs per file", async () => {
+  it("marks pending first and the provenance manifest last, and lists long runs per file", async () => {
     writeTree();
     const harness = makeHarness();
     const result = await runJson([...mirrorArgs(), "--commit", "0b4b9d3"], harness);
     expect(harness.writes.map(([key]) => key)).toEqual([
+      "workspace/kb-mirror/team/_mirror.json",
       "workspace/kb-mirror/team/a.md",
       "workspace/kb-mirror/team/nested/b.md",
       "workspace/kb-mirror/team/_mirror.json",
@@ -197,7 +198,7 @@ describe("put and get", () => {
   it("stores the file and a provenance record next to it", async () => {
     const harness = makeHarness();
     const result = await runJson(PUT, harness);
-    expect(harness.writes.map(([key]) => key)).toEqual(["shots/a.png", "shots/a.png.provenance.json"]);
+    expect(harness.writes.map(([key]) => key)).toEqual(["shots/a.png.provenance.json", "shots/a.png", "shots/a.png.provenance.json"]);
     expect(JSON.parse(writtenText(harness, "shots/a.png.provenance.json"))).toEqual({
       agent: "agent-a",
       machine: "laptop-1",
@@ -231,7 +232,7 @@ describe("put and get", () => {
     expectNothingWritten(binaryWithToken);
     const binary = makeHarness({ localBody: new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00]) });
     await expect(runJson(PUT, binary)).resolves.toMatchObject({ type: "put", bytes: 5, reviewTotal: 0 });
-    expect(binary.writes[0]?.[1]).toEqual(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00]));
+    expect(binary.writes[1]?.[1]).toEqual(new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x00]));
   });
 
   it("copies an object out to a local file", async () => {
@@ -262,5 +263,21 @@ it("checks the whole mirror and manifest for claims before uploading", async () 
     harness.claims.set(key, { path: key, agent: "agent-b", acquiredAt: AT });
     await expect(runJson(mirrorArgs(), harness)).rejects.toThrow(/claimed by agent-b/);
     expect(harness.writes).toEqual([]);
+  }
+});
+
+it("leaves pending metadata on an interrupted replacement", async () => {
+  writeFileSync(path.join(dir, "a.md"), "new");
+  for (const [args, key] of [[PUT, "shots/a.png.provenance.json"], [mirrorArgs(), "workspace/kb-mirror/team/_mirror.json"]] as const) {
+    const h = makeHarness({ stored: { [key]: '{"sha256":"old"}' } });
+    const put = h.deps.objects.put;
+    let changed = false;
+    h.deps.objects.put = async (name, body) => {
+      if (name !== key) changed = true;
+      else if (changed) throw new Error("offline");
+      return put(name, body);
+    };
+    await expect(runJson(args, h)).rejects.toThrow("offline");
+    expect(JSON.parse(new TextDecoder().decode(await h.deps.objects.get(key)))).toMatchObject({ pending: true });
   }
 });

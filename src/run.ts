@@ -213,8 +213,10 @@ async function executeWorkspaceCommand(command: WorkspaceCommand, deps: RunDeps,
       };
       const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
       refuseSecrets(manifestText, "the mirror manifest");
+      if (plan.files.some((file) => file.key === manifestKey)) throw new CliError("Reserved mirror manifest");
       await refuseClaimedByAnother(manifestKey, command.agent, deps.fleet);
       for (const file of plan.files) await refuseClaimedByAnother(file.key, command.agent, deps.fleet);
+      await deps.objects.put(manifestKey, JSON.stringify({ pending: true, at, agent: command.agent }));
       for (const file of plan.files) await deps.objects.put(file.key, file.body);
       await deps.objects.put(manifestKey, manifestText);
       const tokens = plan.files.flatMap((file) =>
@@ -245,6 +247,7 @@ async function executeWorkspaceCommand(command: WorkspaceCommand, deps: RunDeps,
       // Local checks come first; the claim on the disk is read last, right before the write.
       await refuseClaimedByAnother(command.key, command.agent, deps.fleet);
       await refuseClaimedByAnother(provenanceKey, command.agent, deps.fleet);
+      await deps.objects.put(provenanceKey, JSON.stringify({ pending: true, at, agent: command.agent }));
       await deps.objects.put(command.key, body);
       await deps.objects.put(provenanceKey, provenanceText);
       return json({
