@@ -316,17 +316,25 @@ export class FleetWorkspace {
 
   /**
    * Read the current ownership claim of an artifact, or null when it is
-   * unclaimed or the claim document is missing/corrupt.
+   * absent. Failed reads and invalid records are unsafe for writes and throw.
    */
   async artifactOwner(path: string): Promise<ArtifactClaim | null> {
     const safePath = artifactPathSchema.parse(path);
+    const disk = await this.disk();
+    let bytes: Uint8Array;
     try {
-      const raw = new TextDecoder().decode(await (await this.disk()).getObject(claimObjectKey(safePath)));
-      const parsed = artifactClaimSchema.safeParse(JSON.parse(raw));
-      return parsed.success ? parsed.data : null;
-    } catch {
-      return null;
+      bytes = await disk.getObject(claimObjectKey(safePath));
+    } catch (error) {
+      if (error instanceof Error && "code" in error && error.code === "NoSuchKey") return null;
+      throw error;
     }
+    try {
+      const claim = artifactClaimSchema.parse(JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes)));
+      if (claim.path === safePath) return claim;
+    } catch {
+      // Keep malformed record contents out of diagnostics.
+    }
+    throw new Error("Invalid ownership record. Verify the lock before writing or releasing it.");
   }
 
   /**
