@@ -287,3 +287,7 @@ Before upgrading, stop writers and release all prefixed locks with the old clien
 Put and mirror replace metadata with a pending marker before changing bytes. Readers must reject pending records, verify digests and retry after a complete upload. Serialize writers. Retry interrupted uploads in full. Written counts distinct destinations.
 
 Allow-list changes require exec access. Upgrade writers together. Retry conflicting edits after rereading the list. After a crash, an operator must verify inactivity before releasing the internal memory/shared/agents.json claim through the library.
+
+### Polling handoffs
+
+Call `const { notes, cursor } = await fleet.pollHandoffs(savedCursor)` with undefined on the first poll. Save the cursor after processing every note. It includes keys already processed at the latest millisecond. The next poll rechecks that timestamp for late arrivals. For CLI polling, subtract one millisecond from the last timestamp passed to `list --since` and deduplicate by object key. Both strict timestamp filters and cursors need a wider replay window for clock skew or backdated uploads.

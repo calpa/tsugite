@@ -666,3 +666,15 @@ it("rejects nonzero exits and missing protocol output", async () => {
     }
   }
 });
+
+it("polls a later arrival in the same millisecond exactly once", async () => {
+  vi.useFakeTimers();
+  vi.setSystemTime(new Date("2026-12-10T12:00:00.000Z"));
+  const f = new FleetWorkspace(CFG);
+  await f.writeHandoff("agent-a", "t1", "first");
+  const first = await f.pollHandoffs();
+  const key = await f.writeHandoff("agent-a", "t2", "second");
+  const next = await f.pollHandoffs(first.cursor);
+  if (next.notes.length !== 1 || next.notes[0]?.key !== key) throw new Error("lost boundary note");
+  if ((await f.pollHandoffs(next.cursor)).notes.length) throw new Error("duplicate boundary note");
+});
