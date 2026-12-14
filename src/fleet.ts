@@ -298,9 +298,13 @@ export class FleetWorkspace {
       disks: { disk: { disk: this.diskId, conditional: true } },
       command: guarded(lockDir, `mkdir -p '${DISK_ROOT}/memory/locks'; rm -rf '${candDir}' 2>/dev/null; if mkdir '${candDir}' 2>/dev/null && printf '%s' '${safeAgent}' > '${candDir}/owner' 2>/dev/null && python3 -c 'import base64,sys; open(sys.argv[1],"wb").write(base64.b64decode(sys.argv[2]))' '${candDir}/claim.json' '${claimB64}' 2>/dev/null; then if [ ! -e '${lockDir}' ] && python3 -c 'import os,sys; os.rename(sys.argv[1], sys.argv[2])' '${candDir}' '${lockDir}' 2>/dev/null; then echo ACQUIRED; else rm -rf '${candDir}' 2>/dev/null; if [ -e '${lockDir}' ]; then echo HELD; else echo ERROR; fi; fi; else rm -rf '${candDir}' 2>/dev/null; echo ERROR; fi`),
     });
-    if (result.exitCode !== 0) throw new Error("Claim transition unavailable. Retry after checking the guard.");
-    if (!result.stdout.includes("ACQUIRED")) {
-      if (result.stdout.includes("ERROR")) {
+    const marker = result.stdout.trim();
+    if (result.exitCode !== 0 && marker.includes("BUSY")) throw new Error("Claim transition unavailable. Retry after checking the guard.");
+    if (result.exitCode !== 0 || !["ACQUIRED", "HELD", "ERROR"].includes(marker)) {
+      throw new Error("Lock command failed or returned an unknown result. Inspect ownership before retrying.");
+    }
+    if (marker !== "ACQUIRED") {
+      if (marker === "ERROR") {
         throw new Error(`claim for ${safePath} did not complete; this claim holds no lock, safe to retry`);
       }
       return { acquired: false, owner: await this.artifactOwner(safePath) };
@@ -376,11 +380,15 @@ export class FleetWorkspace {
       disks: { disk: { disk: this.diskId, conditional: true } },
       command: guarded(lockDir, command),
     });
-    if (result.exitCode !== 0) throw new Error("Release transition unavailable. Retry after checking the guard.");
-    if (result.stdout.includes("CHANGED")) {
+    const marker = result.stdout.trim();
+    if (result.exitCode !== 0 && marker.includes("BUSY")) throw new Error("Release transition unavailable. Retry after checking the guard.");
+    if (result.exitCode !== 0 || !["RELEASED", "CHANGED", "HELD"].includes(marker)) {
+      throw new Error("Lock command failed or returned an unknown result. Inspect ownership before retrying.");
+    }
+    if (marker === "CHANGED") {
       throw new Error(`lock for ${safePath} changed hands before the forced release; nothing was removed, read the claim again`);
     }
-    if (result.stdout.includes("RELEASED")) return true;
+    if (marker === "RELEASED") return true;
     if (!options.force) {
       // Error path only: read the owner to explain why the release was refused.
       const owner = await this.artifactOwner(safePath);
