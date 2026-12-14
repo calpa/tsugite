@@ -631,3 +631,12 @@ it("serializes both kinds of release and publication on the same guard", async (
   }
   if (lockOwnerText() !== "agent-a") throw new Error("lost owner");
 });
+
+it("uses the same claim for workspace and relative paths", async () => {
+  const f = new FleetWorkspace(CFG);
+  const alias = "workspace/" + ARTIFACT;
+  if (!(await f.claimArtifact(ARTIFACT, "agent-a")).acquired) throw new Error("setup failed");
+  if ((await f.claimArtifact(alias, "agent-b")).acquired) throw new Error("duplicate claim");
+  if ((await f.artifactOwner(alias))?.agent !== "agent-a") throw new Error("alias lookup failed");
+  if (!(await f.releaseArtifact(alias, "agent-a"))) throw new Error("alias release failed");
+});
