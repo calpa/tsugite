@@ -11,6 +11,7 @@
  * another; each side records os.hostname() in its heartbeat, so the fleet
  * status shows which physical machine wrote what.
  */
+import { withDemoClaim } from "./demo-claim.ts";
 import { hostname } from "node:os";
 import { FleetWorkspace } from "../src/fleet.ts";
 
@@ -32,22 +33,21 @@ const fleet = new FleetWorkspace({
 if (role !== "b") {
 console.log("=== Act 1: agent-a starts the data pipeline ===");
 await fleet.checkIn("agent-a", machine, "building the SQLite intermediate artifact");
-const claimA = await fleet.claimArtifact("exp1/pipeline.db", "agent-a");
-if (!claimA.acquired) throw new Error(`pipeline.db is already owned by ${claimA.owner?.agent ?? "unknown"}`);
-console.log("agent-a claimed exp1/pipeline.db");
-const contention = await fleet.claimArtifact("exp1/pipeline.db", "agent-b");
-console.log(`concurrent claim while owned: acquired=${contention.acquired} (must be false)`);
-let result = await fleet.execInWorkspace(
-  "mkdir -p exp1 && cd exp1 && python3 -c \"import sqlite3; db=sqlite3.connect('pipeline.db'); db.execute('create table if not exists raw(id integer primary key, val text)'); db.executemany('insert into raw(val) values (?)', [(f'row{i}',) for i in range(1000)]); db.commit(); print('seeded 1000 rows')\" && ls -la pipeline.db"
-);
-if (result.exitCode !== 0) throw new Error(`seed failed (exit ${result.exitCode}): ${result.stderr.slice(-200)}`);
-console.log(result.stdout.trim());
-await fleet.writeHandoff(
-  "agent-a",
-  "exp1-pipeline",
-  `# Handoff: exp1 data pipeline\n\nCreated workspace/exp1/pipeline.db with 1,000 seed rows.\nNext step: run the aggregation and write the summary table.`
-);
-await fleet.releaseArtifact("exp1/pipeline.db", "agent-a");
+await withDemoClaim(fleet, "agent-a", async () => {
+  console.log("agent-a claimed exp1/pipeline.db");
+  const contention = await fleet.claimArtifact("exp1/pipeline.db", "agent-b");
+  console.log(`concurrent claim while owned: acquired=${contention.acquired} (must be false)`);
+  let result = await fleet.execInWorkspace(
+    "mkdir -p exp1 && cd exp1 && python3 -c \"import sqlite3; db=sqlite3.connect('pipeline.db'); db.execute('create table if not exists raw(id integer primary key, val text)'); db.executemany('insert into raw(val) values (?)', [(f'row{i}',) for i in range(1000)]); db.commit(); print('seeded 1000 rows')\" && ls -la pipeline.db"
+  );
+  if (result.exitCode !== 0) throw new Error(`seed failed (exit ${result.exitCode}): ${result.stderr.slice(-200)}`);
+  console.log(result.stdout.trim());
+  await fleet.writeHandoff(
+    "agent-a",
+    "exp1-pipeline",
+    `# Handoff: exp1 data pipeline\n\nCreated workspace/exp1/pipeline.db with 1,000 seed rows.\nNext step: run the aggregation and write the summary table.`
+  );
+});
 console.log("agent-a released the artifact with the handoff\n");
 
 }
@@ -63,14 +63,13 @@ const latest = notes[0];
 if (!latest) throw new Error("no exp1-pipeline handoff from agent-a found — run act 1 first");
 console.log(`latest handoff: ${latest.agent} / ${latest.topic}`);
 console.log(`${latest.content.split("\n")[1]}\n`);
-const claimB = await fleet.claimArtifact("exp1/pipeline.db", "agent-b");
-if (!claimB.acquired) throw new Error("agent-b could not claim the artifact after the handoff");
-const aggResult = await fleet.execInWorkspace(
-  "cd exp1 && python3 -c \"import sqlite3; db=sqlite3.connect('pipeline.db'); n=db.execute('select count(*) from raw').fetchone()[0]; db.execute('create table if not exists summary(cnt integer, done_at text)'); db.execute(\\\"insert into summary values (?, datetime('now'))\\\", (n,)); db.commit(); print(f'aggregated {n} rows into summary')\""
-);
-if (aggResult.exitCode !== 0) throw new Error(`aggregation failed (exit ${aggResult.exitCode}): ${aggResult.stderr.slice(-200)}`);
-console.log(aggResult.stdout.trim());
-await fleet.releaseArtifact("exp1/pipeline.db", "agent-b");
+await withDemoClaim(fleet, "agent-b", async () => {
+  const aggResult = await fleet.execInWorkspace(
+    "cd exp1 && python3 -c \"import sqlite3; db=sqlite3.connect('pipeline.db'); n=db.execute('select count(*) from raw').fetchone()[0]; db.execute('create table if not exists summary(cnt integer, done_at text)'); db.execute(\\\"insert into summary values (?, datetime('now'))\\\", (n,)); db.commit(); print(f'aggregated {n} rows into summary')\""
+  );
+  if (aggResult.exitCode !== 0) throw new Error(`aggregation failed (exit ${aggResult.exitCode}): ${aggResult.stderr.slice(-200)}`);
+  console.log(aggResult.stdout.trim());
+});
 await fleet.writeHandoff(
   "agent-b",
   "exp1-done",
