@@ -616,3 +616,18 @@ describe("claim review probe v8", () => {
     );
   });
 });
+
+it("serializes both kinds of release and publication on the same guard", async () => {
+  const f = new FleetWorkspace(CFG);
+  const first = await f.claimArtifact(ARTIFACT, "agent-a");
+  if (!first.acquired) throw new Error("setup failed");
+  mkdirSync(lockPath().replace("/locks/", "/guards/") + ".guard");
+  for (const action of [
+    () => f.releaseArtifact(ARTIFACT, "agent-a"),
+    () => f.releaseArtifact(ARTIFACT, "agent-b", { force: true, expected: first.claim }),
+    () => f.claimArtifact(ARTIFACT, "agent-b"),
+  ]) {
+    if (!(await outcome(action())).includes("transition unavailable")) throw new Error("guard ignored");
+  }
+  if (lockOwnerText() !== "agent-a") throw new Error("lost owner");
+});
