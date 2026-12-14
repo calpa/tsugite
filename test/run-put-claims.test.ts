@@ -33,3 +33,12 @@ describe("put and claims", () => {
     expect(free.writes).toHaveLength(2);
   });
 });
+
+it("checks both sidecar spellings before writing the payload", async () => {
+  for (const path of [KEY, "graph/fleet.rl"].map((key) => key + ".provenance.json")) {
+    const harness = makeHarness();
+    harness.claims.set(path, { path, agent: "agent-b", acquiredAt: HARNESS_AT });
+    expect(await runRefusal(PUT, harness)).toContain("claimed by agent-b");
+    expect(harness.writes).toEqual([]);
+  }
+});
