@@ -141,3 +141,13 @@ it("refuses duplicate bootstrap entries and additions beyond capacity before sto
   expect(duplicate.writes).toEqual([]);
   expect(full.writes).toEqual([]);
 });
+
+it("allows only one competing addition and keeps both after retry", async () => {
+  const h = makeHarness();
+  const other = ADD.map((arg) => arg === "agent-c" ? "agent-d" : arg);
+  const results = await Promise.allSettled([runJson(ADD, h), runJson(other, h)]);
+  expect(results.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+  const result = await runJson(results[0]?.status === "rejected" ? ADD : other, h);
+  expect(result.agents).toEqual(expect.arrayContaining(["agent-c", "agent-d"]));
+  expect(h.claims.size).toBe(0);
+});
