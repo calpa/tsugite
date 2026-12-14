@@ -10,7 +10,7 @@
 import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, beforeEach, describe, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { isClaimBreakable } from "../../src/concurrency.ts";
 import { FleetWorkspace } from "../../src/fleet.ts";
 import { withSandbox } from "../../src/sandbox.ts";
@@ -170,6 +170,8 @@ describe("claim review probe v8", () => {
       f.writeHandoff("agent-a", "t1", "second"),
     ]);
     const notes = await f.listHandoffs();
+    expect(k1).not.toBe(k2);
+    expect(notes.map((n) => n.content).sort()).toEqual(["first", "second"]);
     console.log(`P1 keys_equal=${k1 === k2} notes_kept=${notes.length} contents=${JSON.stringify(notes.map((n) => n.content))}`);
   });
 
@@ -219,6 +221,8 @@ describe("claim review probe v8", () => {
     }
     h.getCalls = 0;
     const out = await f.listHandoffs("2999-01-01T00:00:00.000Z");
+    expect(out).toEqual([]);
+    expect(h.getCalls).toBe(0);
     console.log(`P3 notes_returned=${out.length} getObject_calls=${h.getCalls}`);
   });
 
@@ -240,6 +244,8 @@ describe("claim review probe v8", () => {
     const first = await outcome(f.checkIn("agent-a", "m", "x"));
     h.failGetDisk = false;
     const same = await outcome(f.checkIn("agent-a", "m", "x"));
+    expect(first).toContain("threw");
+    expect(same).toBe("ok");
     console.log(`P5 first=${first} | same_instance_after_recovery=${same}`);
   });
 
@@ -247,6 +253,9 @@ describe("claim review probe v8", () => {
     const f = new FleetWorkspace(CFG);
     const r = await f.claimArtifact(ARTIFACT, "agent-a");
     // 假磁碟裡 exec 寫的檔案立刻被物件 API 讀到；真實平台是否如此要 live 驗證
+    expect(r.acquired).toBe(true);
+    expect(h.execCalls).toBe(1);
+    expect(lockOwnerText()).toBe("agent-a");
     console.log(
       `P19 acquired=${r.acquired} exec_calls=${h.execCalls} put_calls=${h.putCalls} owner_file=${lockOwnerText()} owner_read_via_object_api=${await ownerOf(f)} (fake_only)`,
     );
@@ -263,6 +272,10 @@ describe("claim review probe v8", () => {
     const dirLeft = existsSync(lockPath());
     const candAfter = candLeft();
     const retry = await f.claimArtifact(ARTIFACT, "agent-a");
+    expect(first).toContain("threw");
+    expect(dirLeft).toBe(false);
+    expect(candAfter).toBe(0);
+    expect(retry.acquired).toBe(true);
     console.log(
       `P25a marker=${marker()} first=${first} lock_dir_left_after_rollback=${dirLeft} cand_left_after_failure=${candAfter} same_agent_retry_acquired=${retry.acquired}`,
     );
@@ -274,6 +287,9 @@ describe("claim review probe v8", () => {
     const r = await f.claimArtifact(ARTIFACT, "agent-a", { machine: "laptop-1", source });
     const injected = existsSync(join(h.root, "memory/p-injected.txt"));
     const onDisk = existsSync(join(lockPath(), "claim.json")) ? readFileSync(join(lockPath(), "claim.json"), "utf8") : null;
+    expect(injected).toBe(false);
+    expect(r.acquired).toBe(true);
+    if (r.acquired) expect(onDisk).toBe(JSON.stringify(r.claim));
     console.log(
       `P30 acquired=${String(r.acquired)} injected_file_exists=${injected} claim_json_byte_equal=${onDisk === JSON.stringify(r.acquired ? r.claim : null)} exec_calls=${h.execCalls}`,
     );
@@ -288,6 +304,10 @@ describe("claim review probe v8", () => {
     const dirLeft = existsSync(lockPath());
     const candAfter = candLeft();
     const byOther = await f.claimArtifact(ARTIFACT, "agent-b");
+    expect(first).toContain("threw");
+    expect(dirLeft).toBe(false);
+    expect(candAfter).toBe(0);
+    expect(byOther.acquired).toBe(true);
     console.log(
       `P25b marker=${marker()} first=${first} lock_dir_left_after_rollback=${dirLeft} cand_left_after_failure=${candAfter} other_acquired=${byOther.acquired}`,
     );
@@ -354,6 +374,15 @@ describe("claim review probe v8", () => {
     h.inject = null;
     const cLeft = existsSync(lockPath());
     const cOwner = await f.artifactOwner(ARTIFACT);
+    expect(a).toBe("ok");
+    expect(aLeft).toBe(false);
+    expect(again.acquired).toBe(true);
+    expect(b).toContain("changed hands");
+    expect(bLeft).toBe(true);
+    expect(bOwner).toMatchObject({ agent: "agent-a", acquiredAt: later });
+    expect(c).toContain("changed hands");
+    expect(cLeft).toBe(true);
+    expect(cOwner).toMatchObject({ agent: "agent-b", acquiredAt: later });
     console.log(
       `P31 a_unchanged=${a} a_lock_left=${aLeft} | b_same_owner_later=${b} b_lock_left=${bLeft} b_owner_after=${bOwner?.agent}@${bOwner?.acquiredAt.slice(11, 19)} | c_other_agent=${c} c_lock_left=${cLeft} c_owner_after=${cOwner?.agent} first_claim_acquired=${first.acquired} second_claim_acquired=${again.acquired}`,
     );
@@ -410,6 +439,11 @@ describe("claim review probe v8", () => {
     const ownerAfterAttempt = lockOwnerText();
     const leftoversAfterAttempt = leftovers();
     const owner = await f.releaseArtifact(ARTIFACT, "agent-a");
+    expect(unclaimed).toBe(false);
+    expect(nonOwner).toContain("threw");
+    expect(ownerAfterAttempt).toBe("agent-a");
+    expect(owner).toBe(true);
+    expect(leftovers()).toBe(0);
     console.log(
       `P14 unclaimed=${unclaimed} non_owner=${nonOwner} lock_owner_after_attempt=${ownerAfterAttempt} leftovers_after_attempt=${leftoversAfterAttempt} owner_release=${owner} owner_after_release=${await ownerOf(f)} leftovers=${leftovers()}`,
     );
@@ -477,6 +511,9 @@ describe("claim review probe v8", () => {
     const ownerAtRoot = existsSync(join(lockPath(), "owner"));
     const nestedOwner = existsSync(join(lockPath(), LOCK_NAME, "owner"));
     const second = await f.releaseArtifact(ARTIFACT, "agent-a");
+    expect(first).toBe(false);
+    expect(ownerAtRoot).toBe(true);
+    expect(nestedOwner).toBe(false);
     console.log(
       `P27 a_release=${first} owner_file_at_lock_root=${ownerAtRoot} nested_owner_file=${nestedOwner} second_attempt=${second}`,
     );
@@ -536,6 +573,9 @@ describe("claim review probe v8", () => {
     const candAfter = candLeft();
     h.inject = null;
     const bRelease = await outcome(f.releaseArtifact(ARTIFACT, "agent-b"));
+    expect(a.acquired).toBe(false);
+    expect(ownerFile).toBe("agent-b");
+    expect(candAfter).toBe(0);
     console.log(
       `P28a marker=${marker()} a_acquired=${a.acquired} a_sees_owner=${a.acquired ? "n/a" : JSON.stringify(a.owner)} owner_file_after=${ownerFile} claim_via_object_api=${claimAgent} b_release_without_force=${bRelease} cand_left=${candAfter}`,
     );
@@ -554,6 +594,9 @@ describe("claim review probe v8", () => {
     const claimAgent = await ownerOf(f);
     const candAfter = candLeft();
     const c = await f.claimArtifact(ARTIFACT, "agent-c");
+    expect(bLockSurvives).toBe(true);
+    expect(c.acquired).toBe(false);
+    expect(candAfter).toBe(0);
     console.log(
       `P28b marker=${marker()} a=${a} b_lock_survives=${bLockSurvives} claim_via_object_api=${claimAgent} c_acquired=${c.acquired} cand_left=${candAfter}`,
     );
@@ -583,6 +626,8 @@ describe("claim review probe v8", () => {
     const a = await f.claimArtifact(ARTIFACT, "agent-a");
     h.inject = null;
     h.inject2 = null;
+    expect(a.acquired).toBe(false);
+    expect(marker()).toContain("legacy_mkdir");
     console.log(
       `P29d marker=${marker()} a_acquired=${a.acquired} owner_file_after=${lockOwnerText()} claim_via_object_api=${await ownerOf(f)} cand_left=${candLeft()}`,
     );
@@ -611,6 +656,8 @@ describe("claim review probe v8", () => {
     h.inject = null;
     h.inject2 = null;
     const retry = await f.claimArtifact(ARTIFACT, "agent-a");
+    expect(a).toContain("threw");
+    expect(retry.acquired).toBe(true);
     console.log(
       `P29f marker=${marker()} a=${a} retry_acquired=${retry.acquired} owner_after_retry=${lockOwnerText()} cand_left=${candLeft()}`,
     );
