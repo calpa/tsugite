@@ -253,3 +253,14 @@ it("rejects a manifest collision before uploading any file", async () => {
   await expect(runJson(mirrorArgs(), harness)).rejects.toThrow(/_mirror.json/);
   expectNothingWritten(harness);
 });
+
+it("checks the whole mirror and manifest for claims before uploading", async () => {
+  writeFileSync(path.join(dir, "a.md"), "first");
+  writeFileSync(path.join(dir, "b.md"), "last");
+  for (const key of ["kb-mirror/team/b.md", "workspace/kb-mirror/team/_mirror.json"]) {
+    const harness = makeHarness();
+    harness.claims.set(key, { path: key, agent: "agent-b", acquiredAt: AT });
+    await expect(runJson(mirrorArgs(), harness)).rejects.toThrow(/claimed by agent-b/);
+    expect(harness.writes).toEqual([]);
+  }
+});

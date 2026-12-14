@@ -213,6 +213,8 @@ async function executeWorkspaceCommand(command: WorkspaceCommand, deps: RunDeps,
       };
       const manifestText = `${JSON.stringify(manifest, null, 2)}\n`;
       refuseSecrets(manifestText, "the mirror manifest");
+      await refuseClaimedByAnother(manifestKey, command.agent, deps.fleet);
+      for (const file of plan.files) await refuseClaimedByAnother(file.key, command.agent, deps.fleet);
       for (const file of plan.files) await deps.objects.put(file.key, file.body);
       await deps.objects.put(manifestKey, manifestText);
       const tokens = plan.files.flatMap((file) =>
