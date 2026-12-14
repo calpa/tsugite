@@ -281,3 +281,18 @@ it("leaves pending metadata on an interrupted replacement", async () => {
     expect(JSON.parse(new TextDecoder().decode(await h.deps.objects.get(key)))).toMatchObject({ pending: true });
   }
 });
+
+it("blocks credentials in names and claim provenance before calling the fleet", async () => {
+  const token = "key-" + "z".repeat(32);
+  const claim = ["claim", "--agent", "agent-a", "--machine", "laptop-1", "--key", "db", "--source", "repo"];
+  for (const argv of [
+    claim.map((arg) => arg === "repo" ? token : arg),
+    claim.map((arg) => arg === "laptop-1" ? token : arg),
+    PUT.map((arg) => arg === "shots/a.png" ? "shots/" + token : arg),
+    [...HANDOFF_HEAD.slice(0, -1), token, "--text", "ok", "--source", "repo"],
+  ]) {
+    const h = makeHarness();
+    await expect(runJson(argv, h)).rejects.toThrow(/archil-key/);
+    expectNothingWritten(h);
+  }
+});
