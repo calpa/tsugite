@@ -242,6 +242,7 @@ async function executeWorkspaceCommand(command: WorkspaceCommand, deps: RunDeps,
       refuseSecrets(provenanceText, "the provenance record");
       // Local checks come first; the claim on the disk is read last, right before the write.
       await refuseClaimedByAnother(command.key, command.agent, deps.fleet);
+      await refuseClaimedByAnother(provenanceKey, command.agent, deps.fleet);
       await deps.objects.put(command.key, body);
       await deps.objects.put(provenanceKey, provenanceText);
       return json({
