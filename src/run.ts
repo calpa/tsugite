@@ -200,6 +200,9 @@ async function executeWorkspaceCommand(command: WorkspaceCommand, deps: RunDeps,
       }
       if (plan.files.length === 0) throw new CliError("nothing to mirror: the directory holds no mirrorable file");
       const manifestKey = `${command.prefix}/_mirror.json`;
+      if (plan.files.some((file) => file.key === manifestKey)) {
+        throw new CliError("refused, nothing written: _mirror.json at the mirror root is reserved for the manifest");
+      }
       const manifest = {
         agent: command.agent,
         machine: command.machine,

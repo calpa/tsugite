@@ -245,3 +245,11 @@ describe("put and get", () => {
     expect(harness.saved.get(out)).toEqual(encoder.encode("from the disk\n"));
   });
 });
+
+it("rejects a manifest collision before uploading any file", async () => {
+  writeFileSync(path.join(dir, "_mirror.json"), "{}");
+  writeFileSync(path.join(dir, "other.md"), "keep");
+  const harness = makeHarness();
+  await expect(runJson(mirrorArgs(), harness)).rejects.toThrow(/_mirror.json/);
+  expectNothingWritten(harness);
+});
