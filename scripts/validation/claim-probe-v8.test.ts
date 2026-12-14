@@ -359,7 +359,7 @@ describe("claim review probe v8", () => {
     );
   });
 
-  it("P10 claim without checkIn is breakable", async () => {
+  it("P10 claim without checkIn remains protected", async () => {
     const f = new FleetWorkspace(CFG);
     const c = await f.claimArtifact(ARTIFACT, "agent-a");
     const statuses = await f.fleetStatus();

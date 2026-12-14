@@ -116,7 +116,7 @@ export function sortAndFilterHandoffs(notes: HandoffNote[], since?: string): Han
 
 /**
  * Decide whether a claim may be broken. Two conditions must both hold:
- * - the owner is dead (or has no heartbeat record at all) — stale owners get
+ * - the owner is dead — stale owners get
  *   the benefit of the doubt because a slow agent is still a correct owner
  * - the claim is at least `minAgeMs` old, so a brand-new claim whose owner
  *   has not yet written its first heartbeat is never broken
@@ -127,7 +127,7 @@ export function isClaimBreakable(
   now: Date,
   minAgeMs: number = DEFAULT_MIN_CLAIM_AGE_MS,
 ): boolean {
-  const ownerGone = ownerHealth === null || ownerHealth === "dead";
+  const ownerGone = ownerHealth === "dead";
   const claimAgeMs = now.getTime() - Date.parse(claim.acquiredAt);
   return ownerGone && claimAgeMs >= minAgeMs;
 }

@@ -87,8 +87,8 @@ function claimPathsFor(key: string): string[] {
 
 /**
  * Why a forced release stops, or null when it may go on. It follows the rule
- * the workspace states for breaking a claim: the holder must be gone (dead,
- * or no heartbeat on record) and the claim at least ten minutes old. A stale
+ * the workspace states for breaking a claim: require a recorded dead heartbeat
+ * and a claim at least ten minutes old. A stale
  * holder keeps its claim, because a slow agent is still the rightful owner.
  */
 async function refusalToBreak(owner: ArtifactClaim, key: string, deps: RunDeps, now: Date): Promise<string | null> {
@@ -99,6 +99,7 @@ async function refusalToBreak(owner: ArtifactClaim, key: string, deps: RunDeps, 
   // The rule itself lives in one place; this function only names the condition that failed.
   if (isClaimBreakable(owner, health, now)) return null;
   const held = `"${key}" is claimed by ${owner.agent} since ${owner.acquiredAt}`;
+  if (health === null) return `refused: ${held}, no valid heartbeat available to confirm owner health`;
   if (health === "live") {
     return `refused: ${held}, and ${owner.agent} is still checking in; a forced release only clears a claim whose holder is gone`;
   }

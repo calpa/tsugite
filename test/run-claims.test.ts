@@ -150,7 +150,7 @@ describe("release", () => {
     expect(harness.claims.get(KEY)).toEqual(YOUNG_CLAIM);
   });
 
-  it("--force clears an old claim whose holder is gone, or has no check-in on record", async () => {
+  it("--force clears an old claim whose holder is gone", async () => {
     const dead = makeHarness({ statuses: checkedIn(700) });
     dead.claims.set(KEY, OLD_CLAIM);
     expect(await runJson(forceOn(KEY), dead)).toEqual({ type: "release", key: KEY, agent: "agent-a", released: true, forced: true });
@@ -158,7 +158,7 @@ describe("release", () => {
 
     const unrecorded = makeHarness({ statuses: [] });
     unrecorded.claims.set(KEY, OLD_CLAIM);
-    expect(await runJson(forceOn(KEY), unrecorded)).toMatchObject({ released: true, forced: true });
+    expect(await refusal(forceOn(KEY), unrecorded)).toContain("no valid heartbeat");
   });
 
   it("--force does not ask about the fleet when the claim is the agent's own", async () => {
@@ -171,7 +171,7 @@ describe("release", () => {
     const fresh = { path: KEY, agent: "agent-c", acquiredAt: AGO(5) };
     let harness: Harness;
     harness = makeHarness({
-      statuses: [],
+      statuses: checkedIn(700),
       onStatus: () => {
         harness.claims.set(KEY, fresh);
       },
@@ -194,10 +194,10 @@ describe("release", () => {
     expect(harness.claims.get(KEY)).toEqual(YOUNG_CLAIM);
   });
 
-  it("--force clears another agent's old claim when that agent has no check-in on record", async () => {
+  it("--force protects another agent's old claim when that agent has no check-in on record", async () => {
     const harness = makeHarness({ statuses: [] });
     harness.claims.set(KEY, { ...OLD_CLAIM });
-    expect(await runJson(forceOn(KEY, "agent-a"), harness)).toEqual({ type: "release", key: KEY, agent: "agent-a", released: true, forced: true });
-    expect((await runJson(owner(), harness)).owner).toBeNull();
+    expect(await refusal(forceOn(KEY), harness)).toContain("no valid heartbeat");
+    expect(harness.claims.get(KEY)).toEqual(OLD_CLAIM);
   });
 });
