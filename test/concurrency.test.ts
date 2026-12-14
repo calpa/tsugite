@@ -83,8 +83,8 @@ describe("isClaimBreakable", () => {
   it("is breakable when the owner is dead and the claim is old enough", () => {
     expect(isClaimBreakable(claim(600), "dead", NOW, 300_000)).toBe(true);
   });
-  it("is breakable when the owner has no heartbeat record at all", () => {
-    expect(isClaimBreakable(claim(600), null, NOW, 300_000)).toBe(true);
+  it("is protected when the owner has no heartbeat record at all", () => {
+    expect(isClaimBreakable(claim(600), null, NOW, 300_000)).toBe(false);
   });
   it("never breaks a live or stale owner's claim", () => {
     expect(isClaimBreakable(claim(600), "live", NOW, 300_000)).toBe(false);
