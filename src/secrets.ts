@@ -42,7 +42,7 @@ const RULES: readonly Rule[] = [
   {
     name: "assigned-secret",
     pattern:
-      /\b[A-Z][A-Z0-9_]*(?:API_KEY|API_TOKEN|SECRET|PASSWORD|PASSWD|ACCESS_TOKEN|PRIVATE_TOKEN)\s*=\s*["']?[^\s"']{12,}/,
+      /\b(?:[A-Z][A-Z0-9_]*)?(?:API_KEY|API_TOKEN|SECRET|PASSWORD|PASSWD|ACCESS_TOKEN|PRIVATE_TOKEN)\s*=\s*["']?[^\s"']{12,}/,
   },
 ];
 
@@ -56,12 +56,18 @@ export function findSecrets(text: string): SecretHit[] {
   const hits: SecretHit[] = [];
   text.split("\n").forEach((line, index) => {
     for (const rule of RULES) {
-      const match = rule.pattern.exec(line);
-      if (!match) continue;
       if (rule.name === "assigned-secret") {
-        const value = match[0].slice(match[0].indexOf("=") + 1).replace(/^["'\s]+/, "");
-        if (PLACEHOLDER.test(value)) continue;
-      }
+        const matches = line.matchAll(new RegExp(rule.pattern.source, "g"));
+        let found = false;
+        for (const [assignment] of matches) {
+          const value = assignment.slice(assignment.indexOf("=") + 1).replace(/^["'\s]+/, "");
+          if (!PLACEHOLDER.test(value)) {
+            found = true;
+            break;
+          }
+        }
+        if (!found) continue;
+      } else if (!rule.pattern.test(line)) continue;
       hits.push({ rule: rule.name, line: index + 1 });
     }
   });
