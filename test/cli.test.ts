@@ -169,3 +169,13 @@ describe("isReservedKey", () => {
     for (const key of ["workspace/a.md", "shots/run.png", "agents2/x", "memory-note.md"]) expect(isReservedKey(key), key).toBe(false);
   });
 });
+
+it("rejects keys too long for a claim before dispatch", () => {
+  for (const key of ["a".repeat(201), "a/".repeat(60) + "b"]) {
+    expect(() => parseCommand(["owner", "--key", key])).toThrow(CliError);
+    expect(() => parseCommand([...CLAIM, "--key", key])).toThrow(CliError);
+    expect(() => parseCommand(["release", "--agent", "agent-a", "--key", key])).toThrow(CliError);
+    expect(() => parseCommand(["put", "--agent", "agent-a", "--machine", "m", "--source", "repo", "--file", "f", "--key", key])).toThrow(CliError);
+    expect(parseCommand(["show", "--key", key]).type).toBe("show");
+  }
+});
