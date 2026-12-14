@@ -275,3 +275,7 @@ Measured validation cost was below $0.01. The important cost constraint is sandb
 - Workspace subdirectory validation rejects path traversal and shell metacharacters.
 - Artifact paths share the same character discipline, which keeps every lock path shell-safe by construction.
 - Artifact claims serialize write access to SQLite-class shared artifacts.
+
+### Lock transition recovery
+
+Upgrade all writers together. Claim and release serialize their shell operations with a guard directory under memory/guards. Busy operations fail and may be retried after checking ownership. A killed shell can strand the guard. Quiesce all writers and verify no transition is running before manually removing an abandoned empty guard. Older clients and direct filesystem edits bypass this protection.

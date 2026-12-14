@@ -33,6 +33,17 @@ import {
 } from "./schemas.ts";
 import { claimObjectKey, lockNameForPath, sortAndFilterHandoffs } from "./concurrency.ts";
 
+// Serialize cooperating publishers and releasers across the comparison and
+// mutation. Never reclaim a guard on a timer while its holder may still run.
+function guarded(lock: string, command: string): string {
+  return `mkdir -p '${DISK_ROOT}/memory/locks' || exit 1
+mkdir -p '${DISK_ROOT}/memory/guards' || exit 1
+guard='${lock.replace("/locks/", "/guards/")}.guard'
+mkdir "$guard" 2>/dev/null || { echo BUSY; exit 1; }
+trap 'rmdir "$guard"' EXIT
+${command}`;
+}
+
 const HANDOFFS_PREFIX = "memory/handoffs/";
 const AGENTS_PREFIX = "agents/";
 const DISK_ROOT = "/mnt/archil/disk";
@@ -303,8 +314,9 @@ export class FleetWorkspace {
     const candDir = `${lockDir}.claiming-${randomSuffix(8)}`;
     const result = await this.client.exec({
       disks: { disk: { disk: this.diskId, conditional: true } },
-      command: `mkdir -p '${DISK_ROOT}/memory/locks'; rm -rf '${candDir}' 2>/dev/null; if mkdir '${candDir}' 2>/dev/null && printf '%s' '${safeAgent}' > '${candDir}/owner' 2>/dev/null && python3 -c 'import base64,sys; open(sys.argv[1],"wb").write(base64.b64decode(sys.argv[2]))' '${candDir}/claim.json' '${claimB64}' 2>/dev/null; then if [ ! -e '${lockDir}' ] && python3 -c 'import os,sys; os.rename(sys.argv[1], sys.argv[2])' '${candDir}' '${lockDir}' 2>/dev/null; then echo ACQUIRED; else rm -rf '${candDir}' 2>/dev/null; if [ -e '${lockDir}' ]; then echo HELD; else echo ERROR; fi; fi; else rm -rf '${candDir}' 2>/dev/null; echo ERROR; fi`,
+      command: guarded(lockDir, `mkdir -p '${DISK_ROOT}/memory/locks'; rm -rf '${candDir}' 2>/dev/null; if mkdir '${candDir}' 2>/dev/null && printf '%s' '${safeAgent}' > '${candDir}/owner' 2>/dev/null && python3 -c 'import base64,sys; open(sys.argv[1],"wb").write(base64.b64decode(sys.argv[2]))' '${candDir}/claim.json' '${claimB64}' 2>/dev/null; then if [ ! -e '${lockDir}' ] && python3 -c 'import os,sys; os.rename(sys.argv[1], sys.argv[2])' '${candDir}' '${lockDir}' 2>/dev/null; then echo ACQUIRED; else rm -rf '${candDir}' 2>/dev/null; if [ -e '${lockDir}' ]; then echo HELD; else echo ERROR; fi; fi; else rm -rf '${candDir}' 2>/dev/null; echo ERROR; fi`),
     });
+    if (result.exitCode !== 0) throw new Error("Claim transition unavailable. Retry after checking the guard.");
     if (!result.stdout.includes("ACQUIRED")) {
       if (result.stdout.includes("ERROR")) {
         throw new Error(`claim for ${safePath} did not complete; this claim holds no lock, safe to retry`);
@@ -373,8 +385,9 @@ export class FleetWorkspace {
       : `if grep -Fxq '${safeAgent}' '${lockDir}/owner' 2>/dev/null && [ ! -e '${relDir}' ] && mv '${lockDir}' '${relDir}' 2>/dev/null; then if grep -Fxq '${safeAgent}' '${relDir}/owner' 2>/dev/null; then rm -rf '${relDir}' && echo RELEASED; else if [ ! -e '${lockDir}' ]; then mv '${relDir}' '${lockDir}'; fi; echo HELD; fi; else echo HELD; fi`;
     const result = await this.client.exec({
       disks: { disk: { disk: this.diskId, conditional: true } },
-      command,
+      command: guarded(lockDir, command),
     });
+    if (result.exitCode !== 0) throw new Error("Release transition unavailable. Retry after checking the guard.");
     if (result.stdout.includes("CHANGED")) {
       throw new Error(`lock for ${safePath} changed hands before the forced release; nothing was removed, read the claim again`);
     }
