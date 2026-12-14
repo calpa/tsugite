@@ -111,3 +111,11 @@ describe("escapeControl", () => {
     expect(escapeControl("plain 繁體中文 text, 100%\n")).toBe("plain 繁體中文 text, 100%\n");
   });
 });
+
+it("checks bare names and later assignments after a placeholder", () => {
+  for (const line of [
+    "PASSWORD=abcdefghijklmnop",
+    "API_KEY=abcdefghijklmnop",
+    "DB_PASSWORD=replace-this-value DB_PASSWORD=abcdefghijklmnop",
+  ]) expect(findSecrets(line)).toEqual([{ rule: "assigned-secret", line: 1 }]);
+});
