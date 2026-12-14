@@ -13,7 +13,7 @@
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { Archil } from "disk";
-import { ZodError } from "zod";
+import { fleetDiagnostic } from "../src/diagnostic.ts";
 import { CliError, parseCommand, USAGE } from "../src/cli.ts";
 import { FleetWorkspace } from "../src/fleet.ts";
 import { execute } from "../src/run.ts";
@@ -56,12 +56,6 @@ try {
   if (result.output === "data") process.stdout.write(result.text);
   else console.log(JSON.stringify(result.value));
 } catch (error) {
-  const message =
-    error instanceof ZodError
-      ? error.issues.map((issue) => issue.message).join("; ")
-      : error instanceof Error
-        ? error.message
-        : String(error);
-  console.error(`fleet: ${message}`);
+  console.error(fleetDiagnostic(error, process.env.ARCHIL_API_KEY));
   process.exit(1);
 }
