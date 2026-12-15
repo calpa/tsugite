@@ -26,6 +26,28 @@ describe("status and list", () => {
     expect(harness.calls).toEqual([`list ${HARNESS_AT}`]);
   });
 
+  it("names a note it could not read instead of hiding the others", async () => {
+    const harness = makeHarness();
+    harness.deps.fleet.listHandoffs = async (sinceOrOptions) => {
+      const onSkip = typeof sinceOrOptions === "object" ? sinceOrOptions.onSkip : undefined;
+      onSkip?.("memory/handoffs/2026-12-10T22-00-00.000Z_agent-b_exp1.md", "content is not valid UTF-8");
+      onSkip?.("memory/handoffs/2026-12-10T21-00-00.000Z_agent-c_exp2.md", "object could not be read");
+      return [];
+    };
+    const listed = await runJson(["list"], harness);
+    expect(listed).toEqual({
+      type: "list",
+      treatAs: "data",
+      count: 0,
+      notes: [],
+      omitted: [
+        { key: "memory/handoffs/2026-12-10T22-00-00.000Z_agent-b_exp1.md", reason: "content is not valid UTF-8" },
+        { key: "memory/handoffs/2026-12-10T21-00-00.000Z_agent-c_exp2.md", reason: "object could not be read" },
+      ],
+    });
+    expect(await runJson(["list"], makeHarness())).not.toHaveProperty("omitted");
+  });
+
   it("converts an offset in --since to UTC before the workspace compares it", async () => {
     const harness = makeHarness();
     await runJson(["list", "--since", "2026-01-01T08:00:00+08:00"], harness);

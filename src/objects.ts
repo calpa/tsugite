@@ -4,7 +4,7 @@ import type { ArtifactClaim } from "./schemas.ts";
 export interface FleetLike {
   checkIn(agent: string, machine: string, doing: string): Promise<void>;
   writeHandoff(agent: string, topic: string, content: string): Promise<string>;
-  listHandoffs(since?: string): Promise<Array<{ key: string; agent: string; topic: string; writtenAt: string; content: string }>>;
+  listHandoffs(since?: string | { since?: string; onSkip?: (key: string, reason: string) => void }): Promise<Array<{ key: string; agent: string; topic: string; writtenAt: string; content: string }>>;
   fleetStatus(): Promise<Array<{ agent: string; machine: string; doing: string; at: string }>>;
   claimArtifact(
     path: string,

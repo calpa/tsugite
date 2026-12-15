@@ -153,7 +153,12 @@ async function executeWorkspaceCommand(command: WorkspaceCommand, deps: RunDeps,
     case "list": {
       // The workspace compares `since` with a note's UTC stamp as text, so it is converted to UTC first.
       const since = command.since === undefined ? undefined : new Date(command.since).toISOString();
-      const notes = await deps.fleet.listHandoffs(since);
+      // One unreadable note must not hide the others: it is named in `omitted` instead.
+      const omitted: { key: string; reason: string }[] = [];
+      const onSkip = (key: string, reason: string) => {
+        omitted.push({ key, reason });
+      };
+      const notes = await deps.fleet.listHandoffs(since === undefined ? { onSkip } : { since, onSkip });
       return json({
         type: command.type,
         treatAs: "data",
@@ -165,6 +170,7 @@ async function executeWorkspaceCommand(command: WorkspaceCommand, deps: RunDeps,
           writtenAt: note.writtenAt,
           ...provenanceOf(note.content),
         })),
+        ...(omitted.length ? { omitted } : {}),
       });
     }
     case "ls": {

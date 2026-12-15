@@ -159,12 +159,20 @@ export class FleetWorkspace {
         if (agentFilter !== undefined && parsedKey.agent !== agentFilter) continue;
         if (topicFilter !== undefined && parsedKey.topic !== topicFilter) continue;
         if (sinceMs !== undefined && !(Date.parse(parsedKey.writtenAt) > sinceMs)) continue;
+        let bytes: Uint8Array;
+        try {
+          bytes = await disk.getObject(obj.key);
+        } catch {
+          if (!options.onSkip) throw new Error("Incomplete handoff listing. A note could not be read.");
+          skip(obj.key, "object could not be read");
+          continue;
+        }
         let content: string;
         try {
-          content = new TextDecoder("utf-8", { fatal: true }).decode(await disk.getObject(obj.key));
+          content = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
         } catch {
           if (!options.onSkip) throw new Error("Incomplete handoff listing. A note could not be read as UTF-8.");
-          skip(obj.key, "object could not be read");
+          skip(obj.key, "content is not valid UTF-8");
           continue;
         }
         const note: HandoffNote = { ...parsedKey, content };
