@@ -105,7 +105,8 @@ export function makeHarness(options: HarnessOptions = {}): Harness {
         calls.push(`handoff ${agent} ${topic}: ${content}`);
         return `memory/handoffs/2026-01-01T00-00-00-000Z_${agent}_${topic}.abc123.md`;
       },
-      listHandoffs: async (since) => {
+      listHandoffs: async (sinceOrOptions) => {
+        const since = typeof sinceOrOptions === "string" ? sinceOrOptions : sinceOrOptions?.since;
         calls.push(`list ${since}`);
         return [HARNESS_NOTE];
       },
