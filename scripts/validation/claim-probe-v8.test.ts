@@ -73,9 +73,6 @@ vi.mock("disk", async () => {
       h.getCalls += 1;
       if (h.failGetKey && key.includes(h.failGetKey)) throw new Error("ECONNRESET on get");
       if (!existsSync(pathOf(key))) throw Object.assign(new Error("NoSuchKey 404"), { code: "NoSuchKey" });
-      return new TextEncoder().encode(readFileSync(pathOf(key), "utf8"));
-
-      if (!existsSync(pathOf(key))) throw new Error("NoSuchKey 404");
       return new Uint8Array(readFileSync(pathOf(key)));
     }
     async listObjects(prefix = "") {
