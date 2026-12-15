@@ -3,3 +3,6 @@ node_modules/
 dist/
 coverage/
 .vitest-cache/
+
+# 依賴不進 repo，連結結構也不算
+node_modules
